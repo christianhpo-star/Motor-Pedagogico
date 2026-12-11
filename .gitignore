@@ -1,0 +1,25 @@
+# Credenciais e configuracoes locais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+service-account*.json
+# Documentos e dados de origem — manter fora do Git
+private/
+restricted/
+raw/
+exports/raw/
+data/private/
+data/raw/
+*.xlsx
+*.xls
+*.pdf
+*.sqlite
+*.db
+# Temporarios
+__pycache__/
+.venv/
+node_modules/
+.DS_Store
