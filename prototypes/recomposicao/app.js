@@ -1,6 +1,8 @@
 'use strict';
-// Invented examples only. No storage, network request, student data or live API.
-const items = [
+// Static examples remain the default. The explicit local transport supplies catalog metadata.
+const transport = window.motorLocal || null;
+const localMode = Boolean(transport) || document.documentElement.dataset.mode==='local';
+let items = localMode ? [] : [
   {id:'SYN-L1',component:'Língua Portuguesa',stage:'6º ano (demo)',title:'Localizar informações em um texto',duration:'20 min',action:'Apresente um aviso fictício. Peça que a turma encontre duas informações e explique onde as localizou.',materials:'Aviso curto criado para a atividade.',adaptation:'Ofereça leitura acompanhada e ampliação do texto, conforme a necessidade.',transfer:'Use um novo aviso e solicite a localização de uma informação diferente.',criterion:'Localiza a informação e indica o trecho que a sustenta.'},
   {id:'SYN-L2',component:'Língua Portuguesa',stage:'6º ano (demo)',title:'Inferir sentidos a partir de pistas',duration:'25 min',action:'Compare duas interpretações de uma narrativa curta e discuta as pistas que sustentam cada uma.',materials:'Duas narrativas autorais breves.',adaptation:'Permita resposta oral ou escrita e explicitação das pistas.',transfer:'Apresente outra narrativa, sem antecipar a inferência solicitada.',criterion:'Justifica a interpretação com pistas pertinentes.'},
   {id:'SYN-L3',component:'Língua Portuguesa',stage:'8º ano (demo)',title:'Distinguir afirmação e opinião',duration:'20 min',action:'Leia frases autorais e discuta quais podem ser verificadas e quais apresentam avaliações.',materials:'Cartões com frases fictícias.',adaptation:'Use leitura em voz alta e exemplos contextualizados.',transfer:'Classifique e justifique novas frases de um texto autoral.',criterion:'Distingue os tipos de afirmação e explicita o motivo.'},
@@ -9,7 +11,8 @@ const items = [
   {id:'SYN-C1',component:'Ciências',stage:'8º ano (demo)',title:'Investigar mudanças de estado',duration:'25 min',action:'Discuta uma situação fictícia de aquecimento e resfriamento com observações registradas.',materials:'Descrição autoral de um experimento seguro.',adaptation:'Disponibilize descrição oral, escrita e representação visual.',transfer:'Explique uma nova situação cotidiana de mudança de estado.',criterion:'Relaciona as observações à explicação proposta.'}
 ];
 const $ = id => document.getElementById(id);
-const state = {selected: null, notes: new Map(), plans: new Map(), listScroll: 0};
+const state = {selected: null, notes: new Map(), plans: new Map(), listScroll: 0, resultScroll: 0, ready: !localMode, catalogLoading: false, locked: false, loaded: null, controller: null, serial: 0, page: 0};
+const pageSize = () => narrow.matches ? 8 : 24;
 const workspace = document.querySelector('.workspace');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const narrow = matchMedia('(max-width: 800px)');
@@ -38,7 +41,7 @@ function stages() {
 }
 function matches() {
   const q = $('search').value.trim().toLocaleLowerCase('pt-BR');
-  return items.filter(x => (!$('component').value || x.component === $('component').value) && (!$('stage').value || x.stage === $('stage').value) && (!q || (x.id+' '+x.title).toLocaleLowerCase('pt-BR').includes(q)));
+  return items.filter(x => (!$('component').value || x.component === $('component').value) && (!$('stage').value || x.stage === $('stage').value) && (!q || ((x.code||x.id)+' '+x.title).toLocaleLowerCase('pt-BR').includes(q)));
 }
 function step(id) {
   for (const s of ['stepSearch','stepReview','stepPlan']) {
@@ -48,15 +51,21 @@ function step(id) {
 }
 function announce(message) { $('feedback').textContent = message; }
 function paintList(motion = false) {
-  const list = matches(), root = $('results');
-  $('count').textContent = list.length+' proposta(s)';
+  const all = matches(), root = $('results');
+  const pages = Math.max(1,Math.ceil(all.length/pageSize()));
+  state.page = Math.max(0,Math.min(state.page,pages-1));
+  const list = all.slice(state.page*pageSize(),(state.page+1)*pageSize());
+  $('count').textContent = state.ready ? all.length+' proposta(s)' : state.catalogLoading ? 'Consultando…' : 'Catálogo indisponível';
+  $('pager').hidden = !state.ready || pages<=1;
+  $('pageLabel').textContent = `Página ${state.page+1} de ${pages}`;
+  $('prev').disabled = state.page===0; $('next').disabled = state.page>=pages-1;
   const previous = new Map([...root.querySelectorAll('.result')].map(n => [n.dataset.id, n.getBoundingClientRect().top]));
   root.replaceChildren();
   for (const x of list) {
     const b = el('button',undefined,'result');
     b.type = 'button'; b.dataset.id = x.id;
     b.setAttribute('aria-pressed',String(state.selected === x.id));
-    b.append(el('strong',x.title),el('small',x.id+' · '+x.stage));
+    b.append(el('strong',x.title),el('small',(x.code||x.id)+' · '+x.stage));
     b.onclick = () => select(x.id);
     root.append(b);
     if (motion && !reduced.matches) {
@@ -64,7 +73,7 @@ function paintList(motion = false) {
       if (Math.abs(offset) > 1) reveal(b,[{transform:`translateY(${Math.max(-36,Math.min(36,offset))}px)`,opacity:.7},{transform:'none',opacity:1}]);
     }
   }
-  if (!list.length) root.append(el('p','Nenhuma proposta para estes filtros.','muted'));
+  if (state.ready && !list.length) root.append(el('p','Nenhuma proposta para estes filtros.','muted'));
 }
 function syncSelection() {
   for (const b of $('results').querySelectorAll('.result')) b.setAttribute('aria-pressed',String(b.dataset.id === state.selected));
@@ -74,36 +83,110 @@ function syncPlanStatus() {
   const has = state.plans.has(id), note = state.notes.get(id)||'';
   const changed = has ? note !== state.plans.get(id) : Boolean(note);
   $('add').textContent = has ? 'Atualizar plano desta sessão' : 'Adicionar ao plano desta sessão';
-  $('add').disabled = has && !changed;
+  $('add').disabled = state.locked || state.loaded!==id || (has && !changed);
   $('viewPlan').hidden = !has;
   $('localStatus').textContent = changed ? 'Ajuste em edição; ainda não incluído no plano.' : has ? 'Incluído no plano temporário. Não aplicado.' : 'Nenhuma ação incluída nesta sessão.';
   $('localStatus').dataset.state = changed ? 'editing' : has ? 'included' : 'empty';
 }
+// A generation counter and AbortController prevent obsolete responses from
+// replacing a newer selection. Only a confirmed matching detail can be planned.
+function cancelDetail() {
+  state.serial++; state.controller?.abort(); state.controller=null; state.loaded=null;
+}
+function detailState(title,message,kind,retry=false,focus=false) {
+  $('proposal').hidden=true; $('empty').hidden=false;
+  $('emptyTitle').textContent=title; $('emptyText').textContent=message;
+  $('empty').dataset.state=kind; $('retryDetail').hidden=!retry;
+  $('detail').setAttribute('aria-busy',String(kind==='loading'));
+  if (focus) $('emptyTitle').focus();
+}
 function clearDetail() {
-  state.selected = null;
+  cancelDetail(); state.selected = null;
   workspace.classList.remove('has-detail');
-  $('proposal').hidden = true; $('empty').hidden = false;
+  detailState('Escolha uma habilidade','Selecione um resultado para consultar sua proposta. Nada é aplicado automaticamente.','empty');
   syncSelection(); step('stepSearch');
 }
-function select(id, focus = true) {
-  const x = items.find(i => i.id === id);
-  if (!x) return;
-  if (!state.selected && narrow.matches) state.listScroll = window.scrollY;
-  state.selected = id; workspace.classList.add('has-detail');
+function showProposal(x,focus) {
+  state.loaded=x.id;
+  $('detail').setAttribute('aria-busy','false'); $('retryDetail').hidden=true;
   $('empty').hidden = true; $('proposal').hidden = false;
   $('context').textContent = x.component+' / '+x.stage;
-  $('title').textContent = x.title; $('code').textContent = x.id;
-  $('duration').textContent = x.duration+' · estimativa fictícia';
+  $('title').textContent = x.title; $('code').textContent = x.code||x.id;
+  $('duration').textContent = x.duration+(transport?' · estimativa da biblioteca':' · estimativa fictícia');
   for (const k of ['action','materials','adaptation','transfer','criterion']) $(k).textContent = x[k];
-  $('note').value = state.notes.get(id)||'';
+  $('note').value = state.notes.get(x.id)||'';
   document.querySelector('.journey details').open = false;
   syncPlanStatus(); syncSelection(); step('stepReview');
   reveal($('proposal'),[{opacity:.72,transform:'translateY(5px)'},{opacity:1,transform:'none'}]);
+  if(transport) announce('Proposta carregada para a etapa selecionada. Revisão docente pendente.');
   if (focus) $('title').focus();
 }
+function catalogControls(disabled) {
+  for (const id of ['component','stage','search','clear','prev','next']) $(id).disabled=disabled;
+}
+function lockSession() {
+  state.locked=true; state.ready=false; items=[];
+  clearDetail();
+  for(const id of ['title','context','code','duration','action','materials','adaptation','transfer','criterion']) $(id).textContent='';
+  $('note').value=''; paintList(); catalogControls(true);
+  $('catalogStatus').hidden=false; $('catalogStatus').dataset.state='error';
+  $('catalogStatus').textContent='Sessão local indisponível. Reabra a Oficina para consultar novamente. O plano desta sessão não foi enviado.';
+  $('retryCatalog').hidden=true;
+  // Preserve the local plan and notes without leaving a usable stale library.
+  for (const button of $('plans').querySelectorAll('button')) button.disabled=true;
+  announce('Acesso à biblioteca encerrado.');
+  $('catalogStatus').tabIndex=-1; $('catalogStatus').focus();
+}
+function select(id, focus = true, edit = false) {
+  const x = items.find(i => i.id === id);
+  if (!x || state.locked) return;
+  if (!state.selected && narrow.matches) {state.listScroll=window.scrollY;state.resultScroll=$('results').scrollTop;}
+  cancelDetail(); state.selected = id; workspace.classList.add('has-detail'); syncSelection(); step('stepReview');
+  if (!transport) { showProposal(x,focus); if(edit){$('note').focus();step('stepPlan');} return; }
+  const generation=state.serial, controller=new AbortController(); state.controller=controller;
+  detailState('Consultando a proposta…','Carregando o rascunho para a etapa selecionada.','loading',false,focus);
+  // Avoid focus theft when a desktop user moves on to another control.
+  transport.detail(x,controller.signal).then(detail=>{
+    if (generation!==state.serial || state.selected!==id || state.locked) return;
+    state.controller=null;
+    const shouldFocus=focus && document.activeElement===$('emptyTitle');
+    showProposal(detail,shouldFocus);
+    if(edit && shouldFocus){$('note').focus();step('stepPlan');}
+  }).catch(error=>{
+    if(generation!==state.serial || error.name==='AbortError') return;
+    state.controller=null;
+    if(error.denied){lockSession();return;}
+    const wasFocused=document.activeElement===$('emptyTitle');
+    detailState('Não foi possível consultar','A proposta não foi carregada. Seu plano e seus ajustes continuam nesta sessão.','error',true,wasFocused);
+    announce('Falha na consulta. Tente novamente quando desejar.');
+  });
+}
 function filter() {
+  state.page=0; $('results').scrollTop=0;
   if (state.selected && !matches().some(x => x.id === state.selected)) clearDetail();
   paintList(true);
+}
+function showPage(page) { state.page=page; $('results').scrollTop=0; paintList(true); }
+function installCatalog() {
+  optionList($('component'),[...new Set(items.map(x => x.component))].sort(),'Todos');
+  stages(); state.page=0; paintList();
+}
+async function loadCatalog() {
+  if(state.locked || state.ready || state.catalogLoading) return;
+  state.catalogLoading=true; catalogControls(true); paintList(); $('retryCatalog').hidden=true;
+  $('catalogStatus').hidden=false; $('catalogStatus').dataset.state='loading';
+  $('catalogStatus').textContent='Consultando o catálogo da biblioteca v0.11…';
+  $('results').setAttribute('aria-busy','true');
+  try {
+    items=await transport.catalog(); state.ready=true;
+    $('catalogStatus').hidden=true; catalogControls(false); installCatalog();
+    announce('Catálogo disponível para consulta. Escolha uma habilidade.');
+  } catch(error) {
+    if(error.denied){lockSession();return;}
+    $('catalogStatus').dataset.state='error';
+    $('catalogStatus').textContent='Não foi possível carregar o catálogo. Nenhuma proposta foi selecionada.';
+    $('retryCatalog').hidden=false;
+  } finally { state.catalogLoading=false; $('results').setAttribute('aria-busy','false'); if(!state.ready) paintList(); }
 }
 function paintPlans(changedId = null) {
   $('planCount').textContent = state.plans.size;
@@ -121,9 +204,10 @@ function paintPlans(changedId = null) {
     edit.onclick = () => {
       // A plan item may be outside the current catalog filter.
       if (!matches().some(x => x.id === id)) {
-        $('component').value = ''; stages(); $('stage').value = ''; $('search').value = ''; paintList();
+        $('component').value = x.component; stages(); $('stage').value = x.stage; $('search').value = '';
       }
-      select(id); $('note').focus(); step('stepPlan');
+      state.page=Math.max(0,Math.floor(matches().findIndex(item=>item.id===id)/pageSize())); paintList();
+      select(id,true,true);
     };
     remove.onclick = () => {
       state.plans.delete(id); paintPlans();
@@ -135,8 +219,8 @@ function paintPlans(changedId = null) {
     if (id === changedId) reveal(row,[{backgroundColor:'#dcebe3',transform:'translateY(4px)'},{backgroundColor:'transparent',transform:'none'}],240);
   }
 }
-optionList($('component'),[...new Set(items.map(x => x.component))].sort(),'Todos');
-stages();
+$('prev').onclick=()=>showPage(state.page-1); $('next').onclick=()=>showPage(state.page+1);
+$('retryCatalog').onclick=loadCatalog; $('retryDetail').onclick=()=>select(state.selected);
 $('component').onchange = () => { stages(); filter(); };
 $('stage').onchange = filter; $('search').oninput = filter;
 $('clear').onclick = () => { $('component').value=''; stages(); $('stage').value=''; $('search').value=''; filter(); $('search').focus(); };
@@ -145,18 +229,22 @@ $('note').oninput = () => {
   syncPlanStatus(); step('stepPlan');
 };
 $('add').onclick = () => {
-  if (!state.selected) return;
+  if (!state.selected || state.locked || state.loaded!==state.selected || $('add').disabled) return;
   const id = state.selected;
   state.plans.set(id,state.notes.get(id)||'');
   paintPlans(id); syncPlanStatus(); step('stepPlan');
   // Local mutation completed; feedback does not imply server persistence.
   reveal($('localStatus'),[{backgroundColor:'#dcebe3',transform:'translateY(3px)'},{backgroundColor:'transparent',transform:'none'}],240);
+  announce('Plano temporário atualizado nesta sessão. Nenhuma ação aplicada.');
   $('viewPlan').focus({preventScroll:true});
 };
 $('viewPlan').onclick = event => { event.preventDefault(); $('planTitle').focus(); step('stepPlan'); };
 $('back').onclick = () => {
   const id = state.selected;
-  clearDetail(); window.scrollTo(0,state.listScroll);
+  clearDetail();
+  const index=matches().findIndex(item=>item.id===id);
+  if(index>=0 && Math.floor(index/pageSize())!==state.page) showPage(Math.floor(index/pageSize()));
+  $('results').scrollTop=state.resultScroll; window.scrollTo(0,state.listScroll);
   const b = [...$('results').children].find(n => n.dataset.id === id);
   (b||$('search')).focus({preventScroll:true});
 };
@@ -164,8 +252,20 @@ const details = document.querySelector('.journey details');
 details.addEventListener('toggle',() => {
   if (details.open) for (const p of details.querySelectorAll('p')) reveal(p,[{opacity:.65,transform:'translateY(-3px)'},{opacity:1,transform:'none'}]);
 });
+narrow.addEventListener('change',()=>{
+  const index=matches().findIndex(item=>item.id===state.selected);
+  state.page=index>=0?Math.floor(index/pageSize()):0;
+  paintList();
+});
 reduced.addEventListener('change',() => {
   if (reduced.matches) for (const animation of document.getAnimations()) animation.cancel();
 });
-paintList(); paintPlans();
-if (!narrow.matches) select(items[0].id,false);
+paintPlans();
+if(localMode){
+  $('modeLabel').textContent='CONSULTA LOCAL · BIBLIOTECA v0.11';
+  $('stageLabel').textContent='Etapa registrada (original)';
+  $('proposalNotice').textContent='Rascunho da biblioteca v0.11 · revisão pedagógica pendente. A decisão permanece com o docente.';
+  $('noteLabel').textContent='Ajuste opcional (sem dados pessoais)';
+  $('footer').textContent='Motor Pedagógico · Oficina local v0.52 · sem gravação, sem aplicação e sem integração externa.';
+  paintList(); if(transport) loadCatalog(); else lockSession();
+}else{installCatalog();if (!narrow.matches) select(items[0].id,false);}
