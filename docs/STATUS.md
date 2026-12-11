@@ -27,7 +27,7 @@ O resultado confirma integridade estrutural nos critérios explicitados. Não co
 - [x] Reconciliar contagens, códigos, relações e referências dos arquivos de origem.
 - [x] Registrar proposta de migração com segregação de dados públicos e restritos.
 - [ ] Aprovar licença, escopo de publicação e campos redistribuíveis.
-- [ ] Implementar exportador determinístico e validação com dados fictícios.
+- [x] Implementar exportador determinístico local e validação com dados fictícios (v0.10, proposta em revisão).
 - [ ] Exportar projeção autorizada, com manifesto, hashes e reconciliação.
 - [ ] Completar 51 propostas (Arte, Educação Física, Inglês), priorizando estudos recentes sobre Minas.
 - [ ] Revisar referências e as 415 relações candidatas.
@@ -36,3 +36,7 @@ O resultado confirma integridade estrutural nos critérios explicitados. Não co
 - [ ] Integrar sistemas consumidores mediante contratos e autorização.
 
 O registro de desenvolvimento é público. Nomes de estudantes, gabaritos de aplicação, documentos restritos, planilhas brutas, dados identificáveis, credenciais e identificadores de acesso não devem ser commitados.
+
+## Continuidade v0.10 — adaptador local (em revisão)
+
+Foram implementados os módulos de contratos, leitura somente leitura, normalização, pacote interno determinístico e CLI. Auditoria local nas quatro planilhas de trabalho, sem exportação real: 15.360 linhas não vazias preserváveis, 526 descritores, 475 intervenções, 51 pendências, 415 relações, 242 afinidades, 702 registros de aplicabilidade, 132 instrumentos, 1.591 itens, 3.484 posições, 1.404 vínculos curriculares lógicos e 1.441 ocorrências oficiais, 1.272 ocorrências da biblioteca, 44 referências, 3.413 vínculos científicos candidatos, 1.822 revisões por etapa. Os cadernos multidisciplinares e as divergências de componente em Ciências da Natureza são preservados explicitamente. Quinze testes locais com fixtures sintéticas passaram (Python 3.13.5, openpyxl 3.1.5), inclusive repetibilidade do manifesto, ocorrências e aplicabilidade, bloqueio de ativação, lacunas, duplicatas, referências órfãs e exportação pública indisponível. O código não contém dados reais. Sem merge, CI, release, tabelas BigQuery ou publicação de pacote. A licença e a revisão de direitos permanecem pendentes; os vínculos são hipóteses, não evidência validada. Próximo marco: concluir as 51 propostas e revisar a projeção redistribuível e os contratos, antes de criar infraestrutura ou exportar dados reais.
