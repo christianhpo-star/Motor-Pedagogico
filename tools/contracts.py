@@ -27,3 +27,15 @@ for area in ACTIVITIES:
 for area in ('Natureza', 'Humanas'):
     CONTRACT['v09', 'Evidências — ' + area] = 'ID atividade|Descritor|Componente|Etapa de origem|Estratégia|Fontes candidatas da estratégia|Estudos mineiros contextuais|Decisão didática proposta|Limites de transposição|Nível de apoio|Estado|Limite comum'
 
+
+
+def contracts_for(library_version):
+    """Select the exact versioned headers without relabeling source provenance."""
+    if library_version == 'v09':
+        return dict(FILES), dict(CONTRACT)
+    if library_version != 'v11':
+        raise ValueError('Unsupported library version')
+    files = {('v11' if k == 'v09' else k): ('MG_Biblioteca_Intervencoes_v11.xlsx' if k == 'v09' else v) for k, v in FILES.items()}
+    contract = {('v11' if v == 'v09' else v, sheet): (headers.replace('ID atividade v0.9', 'ID atividade v0.11') if v == 'v09' and sheet == 'Índice científico' else headers) for (v, sheet), headers in CONTRACT.items()}
+    contract['v11', 'Evidências — Demais'] = CONTRACT['v09', 'Evidências — Humanas']
+    return files, contract

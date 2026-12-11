@@ -140,5 +140,58 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Coverage mismatch'): m.normalize(self.tables)
 
 
+class Version11Tests(unittest.TestCase):
+    """No real descriptors, source files or item keys are used in the tests."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
+        fixture(self.root)
+        path = self.root / m.FILES['v09']; w = load_workbook(path)
+        w['Catálogo 2026']['I3'] = 'FICT_INT_B'
+        w['Natureza — atividades'].append(['FICT_INT_B', 'FICT_B', 'Física', 'Fictícia B', None, None, None, None, None, None, None, 'Pendente — não ativar'])
+        w['Fila de expansão'].delete_rows(2, 1)
+        w['Revisão por etapa'].append(['FICT_INT_B', 'FICT_B', 'Física', 'FICT_ETAPA', None, 'Pendente', None, None, None, None, None, 'Não'])
+        w['Índice científico']['E1'] = 'ID atividade v0.11'
+        sheet = w.create_sheet('Evidências — Demais')
+        sheet.append(m.CONTRACT['v09', 'Evidências — Humanas'].split('|'))
+        sheet.append(['FICT_INT_B', 'FICT_B', 'Física', 'FICT_ETAPA', 'Fictícia', 'FICT_E1', 'FICT_E2'])
+        self.path = self.root / 'MG_Biblioteca_Intervencoes_v11.xlsx'
+        w.save(self.path); w.close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_complete_library_and_provenance(self):
+        rows, snapshots, sources = m.read_sources(self.root, 'v11')
+        tables = m.normalize(rows, 'v11')
+        self.assertEqual(len(tables['interventions']), 2)
+        self.assertEqual(tables['expansion_queue'], [])
+        self.assertTrue(all(r['source'][0] == 'v11' and not r['active'] for r in tables['interventions']))
+        self.assertTrue(any(r['source'][:2] == ['v11', 'Evidências — Demais'] for r in tables['evidence']))
+        self.assertIn('v11', {r['version'] for r in sources})
+        self.assertNotIn('v09', {r['version'] for r in sources})
+        out = self.root / 'new'; manifest = m.write_package(out, tables, snapshots, sources)
+        self.assertEqual(manifest['bundle_version'], 'v11-internal-draft')
+        self.assertEqual((out / 'expansion_queue.csv').read_text().strip(), 'descriptor_id,source')
+        self.assertEqual((out / 'expansion_queue.jsonl').read_text(), '')
+
+    def test_missing_new_evidence_sheet(self):
+        w = load_workbook(self.path); w.remove(w['Evidências — Demais']); w.save(self.path); w.close()
+        with self.assertRaisesRegex(ValueError, 'Missing contracted sheets'): m.read_sources(self.root, 'v11')
+
+    def test_new_evidence_reference_must_exist(self):
+        rows, _, _ = m.read_sources(self.root, 'v11')
+        rows['v11', 'Evidências — Demais'][0]['Fontes candidatas da estratégia'] = 'FICT_UNKNOWN'
+        with self.assertRaisesRegex(ValueError, 'Orphan reference'): m.normalize(rows, 'v11')
+
+    def test_new_header_version_mismatch(self):
+        w = load_workbook(self.path); w['Índice científico']['E1'] = 'ID atividade v0.9'; w.save(self.path); w.close()
+        with self.assertRaisesRegex(ValueError, 'Header mismatch'): m.read_sources(self.root, 'v11')
+
+    def test_cli_selects_new_version(self):
+        result = subprocess.run([sys.executable, '-m', 'tools.migrate', '--source-dir', str(self.root), '--library-version', 'v11'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['counts']['expansion_queue'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()

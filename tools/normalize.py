@@ -33,12 +33,13 @@ def no_cycles(nodes, edges):
     require(seen == len(nodes), 'Cycle in candidate graph')
 
 
-def normalize(tables):
+def normalize(tables, library_version='v09'):
     """Build logical entities; retain the entire original row and its locator separately."""
+    require(library_version in ('v09', 'v11'), 'Unsupported library version')
     def get(v, s):
         return tables[v, s]
     catalog = unique(get('v02', 'Catálogo ampliado'), 'Código')
-    latest = unique(get('v09', 'Catálogo 2026'), 'Código')
+    latest = unique(get(library_version, 'Catálogo 2026'), 'Código')
     require(set(catalog) == set(latest), 'Catalog mismatch')
     for code in catalog:
         require(catalog[code]['Componente'] == latest[code]['Componente'], 'Component mismatch')
@@ -53,9 +54,9 @@ def normalize(tables):
     def record(row, **fields):
         return dict(fields, source=row['_source'])
     descriptors = [record(r, descriptor_id=did(c), edition=2026, code=c, component=r['Componente'], description=r['Descrição'], description_kind=r['Natureza da descrição'], stages_original=r['Etapas'], latest_source=latest[c]['_source']) for c, r in catalog.items()]
-    activities = unique([r for a in ACTIVITIES for r in get('v09', a + ' — atividades')], 'ID')
+    activities = unique([r for a in ACTIVITIES for r in get(library_version, a + ' — atividades')], 'ID')
     by_code = unique(list(activities.values()), 'Código')
-    pending = unique(get('v09', 'Fila de expansão'), 'Código')
+    pending = unique(get(library_version, 'Fila de expansão'), 'Código')
     require(set(by_code).isdisjoint(pending) and set(by_code) | set(pending) == set(catalog), 'Coverage mismatch')
     proposals = []
     for aid, r in activities.items():
@@ -63,7 +64,7 @@ def normalize(tables):
         require(r['Status'] == 'Pendente — não ativar' and latest[r['Código']]['ID atividade'] == aid, 'Activity approval or catalog mismatch')
         proposals.append(record(r, activity_id=aid, descriptor_id=did(r['Código']), title=r['Título'], materials=r['Materiais'], intervention=r['Retomada — roteiro'], transfer=r['Nova evidência (tarefa diferente)'], criterion=r['Critério observável'], adaptation=r['Adaptação à etapa e modalidade'], duration=r['Duração estimada'], status=r['Status'], active=False))
     reviews = []
-    for r in get('v09', 'Revisão por etapa'):
+    for r in get(library_version, 'Revisão por etapa'):
         aid, code = r['ID atividade'], r['Código']
         require(aid in activities and activities[aid]['Código'] == code, 'Orphan review')
         check_component(code, r['Componente'])
@@ -107,10 +108,10 @@ def normalize(tables):
         links.setdefault(lid, dict(link_id=lid, descriptor_id=did(code), component=r['Componente'], stage_original=r['Etapa'], curriculum_code_original=r['Código CRMG original'], curriculum_version=None))
         occurrences.append(record(r, occurrence_id=identity('occurrence', *r['_source']), link_id=lid, page=r['Página']))
     official_occurrences = Counter(encode({k:v for k,v in r.items() if k != '_source'}) for r in get('v02', 'Vínculo oficial CRMG'))
-    library_occurrences = Counter(encode({k:v for k,v in r.items() if k != '_source'}) for r in get('v09', 'CRMG — vínculos do lote'))
+    library_occurrences = Counter(encode({k:v for k,v in r.items() if k != '_source'}) for r in get(library_version, 'CRMG — vínculos do lote'))
     require(not (library_occurrences - official_occurrences), 'Library source occurrence mismatch')
     library_links = []
-    for r in get('v09', 'CRMG — vínculos do lote'):
+    for r in get(library_version, 'CRMG — vínculos do lote'):
         lid = identity('curriculum_link', did(r['Descritor']), r['Componente'], r['Etapa'], r['Código CRMG original'])
         require(lid in links, 'Orphan curriculum link in library')
         library_links.append(record(r, occurrence_id=identity('library_occurrence', *r['_source']), link_id=lid, page=r['Página']))
@@ -131,13 +132,13 @@ def normalize(tables):
         require(len(per_descriptor[books[book], did(a)]) == r['Itens base distintos'] and len(per_descriptor[books[book], did(b)]) == r['Itens alvo distintos'], 'Applicability item count mismatch')
         applicability.append(record(r, applicability_id=identity('applicability', did(a), did(b), books[book], r['Componente']), relation_id=identity('relation', did(a), did(b)), instrument_id=books[book], component_original=r['Componente'], stage_original=r['Etapa'], base_items=r['Itens base distintos'], target_items=r['Itens alvo distintos'], active=False))
     unique(applicability, 'applicability_id')
-    refs = unique(get('v09', 'Referências científicas'), 'ID')
+    refs = unique(get(library_version, 'Referências científicas'), 'ID')
     references = [record(r, reference_id=k, title=r['Título'], authors_year=r['Autores e ano'], doi_or_url=r['DOI ou URL persistente'], method=r['Desenho e população'], limits=r['Limites'], reading_state=r['Proveniência / estado de leitura']) for k, r in refs.items()]
     for r in references:
         require(bool(r['doi_or_url']), 'Reference without locator')
     evidence = []
-    for sheet, field, kind in [('Índice científico', 'Fontes candidatas', 'index')] + [(f'Evidências — {a}', f, k) for a in ('Natureza', 'Humanas') for f, k in [('Fontes candidatas da estratégia', 'strategy'), ('Estudos mineiros contextuais', 'context')]]:
-        for r in get('v09', sheet):
+    for sheet, field, kind in [('Índice científico', 'Fontes candidatas', 'index')] + [(f'Evidências — {a}', f, k) for a in (('Natureza', 'Humanas', 'Demais') if library_version == 'v11' else ('Natureza', 'Humanas')) for f, k in [('Fontes candidatas da estratégia', 'strategy'), ('Estudos mineiros contextuais', 'context')]]:
+        for r in get(library_version, sheet):
             code = r.get('Código', r.get('Descritor'))
             parts = str(r[field] or '').split(' | MG: ') if kind == 'index' else [str(r[field] or '')]
             for n, part in enumerate(parts):

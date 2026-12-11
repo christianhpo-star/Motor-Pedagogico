@@ -2,13 +2,14 @@
 from openpyxl import load_workbook
 
 from .common import digest, require
-from .contracts import CONTRACT, FILES
+from .contracts import contracts_for
 
 
-def read_sources(root):
+def read_sources(root, library_version='v09'):
     """Preserve nonempty rows, physical row numbers, literal formulas and file hashes."""
+    files, contract = contracts_for(library_version)
     tables, snapshots, sources = {}, [], []
-    for version, filename in FILES.items():
+    for version, filename in files.items():
         path = root / filename
         before = digest(path.read_bytes())
         book = load_workbook(path, read_only=True, data_only=False)
@@ -24,9 +25,9 @@ def read_sources(root):
                     snapshots.append({'version': version, 'sheet': sheet.title, 'row': number, 'values': values})
                     rows.append((number, values))
                 key = (version, sheet.title)
-                if key not in CONTRACT:
+                if key not in contract:
                     continue
-                headers = CONTRACT[key].split('|')
+                headers = contract[key].split('|')
                 require(rows and rows[0] == (1, headers), 'Header mismatch: ' + str(key))
                 mapped = []
                 for number, values in rows[1:]:
@@ -38,6 +39,6 @@ def read_sources(root):
             book.close()
         require(before == digest(path.read_bytes()), 'Source changed during read: ' + version)
         sources.append({'version': version, 'filename': filename, 'sha256': before})
-    require(set(tables) == set(CONTRACT), 'Missing contracted sheets')
+    require(set(tables) == set(contract), 'Missing contracted sheets')
     return tables, snapshots, sources
 
