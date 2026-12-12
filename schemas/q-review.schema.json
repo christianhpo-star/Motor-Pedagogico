@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Proposta de registro de revisão cognitiva — v0.13",
+  "description": "Contrato preliminar para ambiente autorizado. Não é esquema de produção; consenso não comprova validade.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "item_ref",
+    "attribute_ref",
+    "context_ref",
+    "statement_version",
+    "statement_reviewed",
+    "paths_reviewed",
+    "reviews",
+    "q_candidate",
+    "approved",
+    "activate"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.13-draft"
+    },
+    "item_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attribute_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "context_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "statement_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "statement_reviewed": {
+      "type": "boolean"
+    },
+    "paths_reviewed": {
+      "type": "boolean"
+    },
+    "reviews": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reviewer_ref",
+          "judgment",
+          "rationale"
+        ],
+        "properties": {
+          "reviewer_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "judgment": {
+            "enum": [
+              "requerido",
+              "nao_requerido",
+              "condicional",
+              "desconhecido"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "q_candidate": {
+      "enum": [
+        null,
+        0,
+        1
+      ]
+    },
+    "approved": {
+      "const": false
+    },
+    "activate": {
+      "const": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "q_candidate": {
+            "enum": [
+              0,
+              1
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "statement_reviewed": {
+            "const": true
+          },
+          "paths_reviewed": {
+            "const": true
+          },
+          "reviews": {
+            "minItems": 2
+          }
+        }
+      }
+    }
+  ]
+}
