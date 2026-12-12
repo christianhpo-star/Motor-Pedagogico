@@ -248,3 +248,23 @@ PASS local adicional em Node via stdin com fontes em memória de tests/google_fi
 **Isolamento entre consumidores — NÃO EXECUTADO.** Requer aprovação separada para outro consumidor controlado com projeto OAuth distinto e sem concessão ao TXT. Manter a mesma identidade esperada e a mesma versão somente de leitura. Verificar o contexto OAuth efetivamente utilizado pela biblioteca e obter evidência independente de restrição por aplicação. Falha genérica ou 404 isolado não prova isolamento. Não conceder o marcador ao segundo consumidor. Isolamento entre usuários exigirá outro ensaio.
 
 Biblioteca v1 e implantação web privada preservadas. Sem mudança de ACL, dados escolares, integração real ou serviços faturáveis.
+
+## Retorno institucional do consumidor B
+
+[Registro sanitizado da PR #1](https://github.com/christianhpo-star/Motor-Pedagogico/pull/1#issuecomment-7659861842)
+
+### Isolamento A/B — PASS funcional no ensaio institucional B–A–B · 12/12/2026
+
+Base 321f7d3, B cd93729877adf51d290ab154121704f1bcfc7293. Execuções pelo editor, horários do registro. Conferidos em privado o mesmo ID reservado em B e no Laboratório e as mesmas referências institucionais de identidade. Scripts distintos com projetos Cloud padrão e solicitação própria de autorização em B. Manifestos comparados com escopos idênticos e exclusivos userinfo.email e drive.file, Drive avançado v3 e mesma dependência MotorProbe v5, desenvolvimento desativado.
+
+| Horário | Consulta direta de B | Biblioteca v5 |
+|---|---|---|
+| 18:01:18 · B | notFound | identity=true, stage=metadata, marker=not_tested |
+| 18:05:52 · A | não aplicável | identity=true, private_owner=true, app_authorized=true, checksum=true, transport=http200, payload_match=true, marker=read_confirmed, stage=completed |
+| 18:06:29 · B | notFound | identity=true, stage=metadata, marker=not_tested |
+
+Em ambas as execuções de B, identidade ativa e efetiva esperadas e Drive.About.get com a conta esperada antes e depois. O serviço estava operacional, sem motivo de quota na consulta direta. A confirmou existência, privacidade e integridade do mesmo TXT entre as duas negativas. A comparação controla identidade, ID, escopos, serviço e versão. Houve separação efetiva de acesso por aplicação neste cenário. A v5 não transferiu a B a capacidade de leitura observada em A.
+
+**Limite de atribuição.** A restrição por aplicação é a explicação sustentada pelo contraste controlado. O [Drive](https://developers.google.com/workspace/drive/api/guides/handle-errors#notfound) retornou notFound na chamada direta, sem o motivo específico appNotAuthorizedToFile. A v5 captura a exceção internamente. Seus indicadores de proprietário e autorização em false são valores iniciais, não uma ACL observada em B. Não há identificação direta do cliente OAuth interno da biblioteca nem prova independente do motivo de sua exceção. Sem generalização para outras contas ou instituições.
+
+Nenhuma alteração em A, biblioteca v1/v5, implantação privada ou compartilhamentos. Sem concessão do marcador a B, novo TXT, escopos extras, dados escolares ou integração.
