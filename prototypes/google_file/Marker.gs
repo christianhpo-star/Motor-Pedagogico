@@ -49,11 +49,13 @@ function motorV57Marker() {
         // Accept only the complete fixed payload with independent Drive digest.
         // Never serialize the message, even on a mismatch.
         const message = String(err.message || '');
-        const prefix = 'Response Code: 200. Message: ';
-        out.transport = message.includes('Response Code: 200') ? 'http200' : 'exception';
-        if (message !== prefix + expected &&
-            message !== 'HttpResponseException: ' + prefix + expected) return out;
-        media = message.slice(-expected.length);
+        // Labels vary with the account language. Require a single 200,
+        // no other digits in the labels and the exact body after the colon.
+        const parts = /^(?:HttpResponseException:\s*)?[^0-9\r\n]{1,80}\b200\b[^0-9\r\n]{1,80}:\s*([A-Z0-9_]+)$/.exec(message);
+        out.transport = /\b200\b/.test(message) ? 'http200' : 'exception';
+        out.payload_match = message.endsWith(expected);
+        if (!parts || parts[1] !== expected) return out;
+        media = parts[1];
       }
       const bytes = typeof media === 'string' ? Utilities.newBlob(media).getBytes() : media.getBytes();
       const ok = bytes.length === expected.length &&

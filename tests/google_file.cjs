@@ -56,6 +56,10 @@ for(const msg of ['Response Code: 403. Message: '+body,'Response Code: 200. Mess
 }
 message='Response Code: 200. Message: '+body;
 assert.equal(run().marker,'read_confirmed');
+message='Código de resposta: 200. Mensagem: '+body;
+assert.equal(run().marker,'read_confirmed');
+message='Erro 403 com 200. Mensagem: '+body;
+assert.equal(run().marker,'read_not_confirmed');
 message=null;
 assert.equal(run().marker,'read_confirmed');
 assert.equal(creates,0);
