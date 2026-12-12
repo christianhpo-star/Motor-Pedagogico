@@ -51,9 +51,9 @@ function motorV57Marker() {
         const message = String(err.message || '');
         // Labels vary with the account language. Require a single 200,
         // no other digits in the labels and the exact body after the colon.
-        const parts = /^(?:HttpResponseException:\s*)?[^0-9\r\n]{1,80}\b200\b[^0-9\r\n]{1,80}:\s*([A-Z0-9_]+)$/.exec(message);
+        const parts = /^(?:HttpResponseException:\s*)?[^0-9\r\n]{1,80}\b200\b[^0-9\r\n]{1,80}:\s*["']?([A-Z0-9_]+)["']?\.?\s*$/.exec(message);
         out.transport = /\b200\b/.test(message) ? 'http200' : 'exception';
-        out.payload_match = message.endsWith(expected);
+        out.payload_match = message.includes(expected);
         if (!parts || parts[1] !== expected) return out;
         media = parts[1];
       }
