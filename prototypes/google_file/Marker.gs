@@ -14,10 +14,13 @@ function motorV57Marker() {
     if (!lock.tryLock(5000)) return out;
     try {
       const expected = 'MOTOR_PEDAGOGICO_PROBE_V55';
-      const id = reserveMarker57_(expected, out);
+      // v2 already uploaded the marker. No new reservation or upload on retry.
+      out.stage = 'reservation';
+      const id = PropertiesService.getScriptProperties().getProperty('MOTOR_V57_RESERVED');
+      if (!id || !/^[A-Za-z0-9_-]{10,200}$/.test(id)) return out;
       out.stage = 'metadata';
       const f = Drive.Files.get(id, {fields:
-        'id,name,mimeType,size,ownedByMe,shared,trashed,isAppAuthorized,permissions(type,role),capabilities(canDownload),appProperties'});
+        'id,name,mimeType,size,sha256Checksum,ownedByMe,shared,trashed,isAppAuthorized,permissions(type,role),capabilities(canDownload),appProperties'});
       if (f.id !== id || f.name !== 'motor-v57.txt' || f.trashed !== false ||
           !f.appProperties || f.appProperties.motor !== 'v57') return out;
       out.stage = 'privacy';
@@ -35,7 +38,23 @@ function motorV57Marker() {
       }
       out.stage = 'download';
       out.marker = 'read_not_confirmed';
-      const media = Drive.Files.get(id, {alt:'media'});
+      out.checksum = f.sha256Checksum === '1c8f10ed26a2abd5a86b79e24dc45caade97bee19d2f0677b8bdb506794a5d96';
+      if (!out.checksum) return out;
+      let media;
+      try {
+        media = Drive.Files.get(id, {alt:'media'});
+        out.transport = typeof media === 'string' ? 'text' : 'object';
+      } catch (err) {
+        // Advanced Drive can wrap a successful plain-text HTTP response.
+        // Accept only the complete fixed payload with independent Drive digest.
+        // Never serialize the message, even on a mismatch.
+        const message = String(err.message || '');
+        const prefix = 'Response Code: 200. Message: ';
+        out.transport = message.includes('Response Code: 200') ? 'http200' : 'exception';
+        if (message !== prefix + expected &&
+            message !== 'HttpResponseException: ' + prefix + expected) return out;
+        media = message.slice(-expected.length);
+      }
       const bytes = typeof media === 'string' ? Utilities.newBlob(media).getBytes() : media.getBytes();
       const ok = bytes.length === expected.length &&
         bytes.every((b,i) => b === expected.charCodeAt(i));
@@ -48,26 +67,4 @@ function motorV57Marker() {
     // Return only the fixed stage. A failure does not establish ACL denial.
   }
   return out;
-}
-
-/** Called under the library lock. Existing reservations permit GET only.
- * No parents means My Drive root. Suppress domain default visibility.
- */
-function reserveMarker57_(expected, out) {
-  out.stage = 'reservation';
-  const props = PropertiesService.getScriptProperties();
-  const key = 'MOTOR_V57_RESERVED';
-  const saved = props.getProperty(key);
-  const id = saved === null ? Drive.Files.generateIds({count:1,space:'drive'}).ids[0] : saved;
-  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{10,200}$/.test(id)) throw Error();
-  if (saved === null) {
-    props.setProperty(key,id);
-    if (props.getProperty(key) !== id) throw Error();
-    out.stage = 'create';
-    const file = Drive.Files.create({id:id,name:'motor-v57.txt',mimeType:'text/plain',
-      appProperties:{motor:'v57'}}, Utilities.newBlob(expected,'text/plain','motor-v57.txt'),
-      {ignoreDefaultVisibility:true,fields:'id'});
-    if (file.id !== id) throw Error();
-  }
-  return id;
 }

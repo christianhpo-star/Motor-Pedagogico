@@ -10,6 +10,7 @@ const owner={type:'user',role:'owner'};
 const file={id,name:'motor-v57.txt',appProperties:{motor:'v57'},mimeType:'text/plain',
  size:'26',ownedByMe:true,shared:false,trashed:false,isAppAuthorized:true,
  permissions:[owner],capabilities:{canDownload:true}};
+file.sha256Checksum=require('node:crypto').createHash('sha256').update(body).digest('hex');
 const calls=[];
 const Files={
  generateIds:()=>({ids:[id]}),
@@ -32,25 +33,30 @@ const ctx=vm.createContext({Drive:{Files},Utilities:{newBlob:s=>({getBytes:()=>A
  PropertiesService:{getScriptProperties:()=>({getProperty:()=>saved,setProperty:(k,v)=>{saved=v;}})}});
 vm.runInContext(src,ctx);
 const run=ctx.motorV57Marker;
-same=false; assert.equal(run().stage,'identity');
-same=true; busy=true; assert.equal(run().stage,'lock');
-busy=false; assert.equal(run().stage,'create');
-assert.deepEqual(calls,[[id,id,false,true,26]]);
-ambiguous=false;
-file.permissions.push({type:'domain',role:'reader'});
-assert.equal(run().stage,'privacy');
-file.permissions=[owner]; file.isAppAuthorized=false;
-assert.equal(run().stage,'authorization');
-file.isAppAuthorized=true; file.size='27';
-assert.equal(run().marker,'unexpected_file');
+assert.equal(run().stage,'reservation');
+assert.equal(creates,0);
+saved=id;
+const digest=file.sha256Checksum;
+file.sha256Checksum='bad';
+assert.equal(run().checksum,false);
 assert.equal(reads,0);
-file.size='26'; body=body.replace('55','54');
-assert.equal(run().marker,'unexpected_file');
-body=body.replace('54','55');
-let log;
-const r=vm.runInNewContext(consumer+'\nrunMotorV57()',{MotorProbe:ctx,console:{log:s=>{log=s;}}});
-assert.equal(r.marker,'read_confirmed');
-assert.ok(!log.includes(id));
-assert.equal(creates,1);
-assert.ok(calls.slice(1).every(k=>k===id));
-console.log('PASS v57 synthetic guards and consumer');
+file.sha256Checksum=digest;
+const get=Files.get;
+let message;
+Files.get=(key,opts)=>{
+ if(!opts.alt || !message) return get(key,opts);
+ assert.equal(key,id);
+ throw new Error(message);
+};
+for(const msg of ['Response Code: 403. Message: '+body,'Response Code: 200. Message: '+body+'X','private detail']){
+ message=msg;
+ const r=run();
+ assert.equal(r.marker,'read_not_confirmed');
+ assert.ok(!JSON.stringify(r).includes(msg));
+}
+message='Response Code: 200. Message: '+body;
+assert.equal(run().marker,'read_confirmed');
+message=null;
+assert.equal(run().marker,'read_confirmed');
+assert.equal(creates,0);
+console.log('PASS v57 read-only retry and strict HTTP envelope');

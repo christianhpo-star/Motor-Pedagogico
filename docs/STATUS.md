@@ -228,3 +228,7 @@ Em 12/12/2026, conferido o comentário sanitizado https://github.com/christianhp
 ## Variante v0.57 — 12/12/2026
 
 Aprovado ensaio restrito conforme docs/adr/2026-12-12-marcador-v57.md. Fonte em prototypes/google_file. PASS local com Node 24.19.0, tests/google_file.cjs executado via entrada padrão com fontes em memória, Drive simulado. Abrange reserva, resposta ambígua, privacidade, autorização, integridade e consumidor. Execução institucional e consentimento pendentes neste commit. Consultar PR #1 para retorno. Sem validação de isolamento.
+
+## Retorno v0.57 e correção de leitura — 12/12/2026
+
+Consumidor em v2, após consentimento direto, retornou identity, private_owner e app_authorized verdadeiros, marker read_not_confirmed, stage download. Sem evidência de negação. Correção restrita ao ID já reservado, sem criação. Exige também SHA-256 do Drive e trata resposta textual HTTP 200 encapsulada somente com igualdade exata. PASS local em Node via stdin com fontes de tests/google_file.cjs e Marker.gs em memória. Ensaios de criação originais preservados no commit 4582f88. Aguardar resultado institucional na PR #1. Sem uso de arquivos reais ou validação de isolamento.
