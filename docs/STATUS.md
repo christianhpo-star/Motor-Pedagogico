@@ -232,3 +232,19 @@ Aprovado ensaio restrito conforme docs/adr/2026-12-12-marcador-v57.md. Fonte em 
 ## Retorno v0.57 e correção de leitura — 12/12/2026
 
 Consumidor em v2, após consentimento direto, retornou identity, private_owner e app_authorized verdadeiros, marker read_not_confirmed, stage download. Sem evidência de negação. Correção restrita ao ID já reservado, sem criação. Exige também SHA-256 do Drive e trata resposta textual HTTP 200 encapsulada somente com igualdade exata. PASS local em Node via stdin com fontes de tests/google_file.cjs e Marker.gs em memória. Ensaios de criação originais preservados no commit 4582f88. Aguardar resultado institucional na PR #1. Sem uso de arquivos reais ou validação de isolamento.
+
+### PASS institucional — marcador privado v0.57 · 12/12/2026
+
+Consumidor de Teste, editor, runMotorV57, MotorProbe fixada na biblioteca numérica 5 do Laboratório, desenvolvimento desligado. Fonte f54cd1135e2b918277adf565b6a73d204fcda841. Manifesto conferido após recarga com apenas userinfo.email e drive.file. Consentimento direto informado pelo responsável. Registro de 15:37:40 no editor.
+
+```json
+{"probe":"v57","identity":true,"private_owner":true,"app_authorized":true,"marker":"read_confirmed","stage":"completed","checksum":true,"transport":"http200","payload_match":true}
+```
+
+Identidades ativa e efetiva coincidentes e esperadas. TXT de 26 bytes, sem compartilhamento, apenas proprietário na ACL, autorização da aplicação e download permitido. SHA-256 do Drive e conteúdo exato conferidos. A v2 (4582f88) reservou o ID antes da criação única na raiz com ignoreDefaultVisibility, mas não confirmou o download. As versões 3 a 5 somente releram o mesmo ID, sem caminho de criação. Sem listagem do Drive. V3 (303da33) confirmou o hash. V4 (541c6a5) identificou HTTP 200. V5 tratou a pontuação do envelope de exceção do serviço avançado. Esse formato pode mudar e não constitui contrato para uso geral.
+
+PASS local adicional em Node via stdin com fontes em memória de tests/google_file.cjs e Marker.gs para a correção. Casos incluíram ausência de reserva, digest divergente, 403, códigos conflitantes, texto diferente, resposta localizada e pontuação. Nenhum teste anterior de identidade reexecutado isoladamente.
+
+**Isolamento entre consumidores — NÃO EXECUTADO.** Requer aprovação separada para outro consumidor controlado com projeto OAuth distinto e sem concessão ao TXT. Manter a mesma identidade esperada e a mesma versão somente de leitura. Verificar o contexto OAuth efetivamente utilizado pela biblioteca e obter evidência independente de restrição por aplicação. Falha genérica ou 404 isolado não prova isolamento. Não conceder o marcador ao segundo consumidor. Isolamento entre usuários exigirá outro ensaio.
+
+Biblioteca v1 e implantação web privada preservadas. Sem mudança de ACL, dados escolares, integração real ou serviços faturáveis.
