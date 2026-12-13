@@ -2,7 +2,7 @@
  * The session label is a test input, never an identity or credential.
  * Accept JSON-shaped values with interoperable integers. No Google services.
  */
-function motorV58Simulate_(operation, request, simulatedSession) {
+function motorV58Simulate_(operation, request, simulatedSession, snapshotProvider = motorV58Fixture_) {
   const contract = '1.0-candidate', revision = 'SYN-v11-r1', pageSize = 25;
   const draft = 'rascunho_para_revisao_docente';
   const base = ['contrato','edicao','componente','etapa'];
@@ -43,7 +43,8 @@ function motorV58Simulate_(operation, request, simulatedSession) {
     return respond('versao_alterada');
   }
   try {
-    const snapshot = motorV58Fixture_();
+    // The v59 boundary supplies a validated source; never fall back after its failure.
+    const snapshot = snapshotProvider();
     if (snapshot.biblioteca !== 'v11' || snapshot.revisao !== revision || !Array.isArray(snapshot.rows)) {
       return respond('falha_temporaria');
     }
